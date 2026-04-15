@@ -148,17 +148,4 @@ python scripts/franka_trajectory.py \
   y = center_y + amplitude_y * sin(t)
   ```
 
-## 开发
-
-### 代码格式化
-
-使用 pre-commit 格式化代码：
-```bash
-pip install pre-commit
-pre-commit run --all-files
-```
-
-### 扩展为 Omniverse UI 扩展
-
-项目包含 `ui_extension_example.py`，可作为 Omniverse UI 扩展模板。
 
