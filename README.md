@@ -1,10 +1,10 @@
 # Robotic Arm Control - IsaacLab Extension
 
-Franka Panda 机械臂控制系统，基于 IsaacLab 实现点位控制和轨迹绘制功能。
+Franka Panda 机械臂控制系统，基于 IsaacLab 实现点位控制和轨迹绘制功能仿真。
 
 ## 硬件与软件环境
 
-### 硬件要求
+### 仿真用机械臂信息
 - **机械臂**: Franka Panda 7-DOF 协作机械臂
 - **工作空间范围**:
   - X (前后): 0.2 ~ 0.8m
