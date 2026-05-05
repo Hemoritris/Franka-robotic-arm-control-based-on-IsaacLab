@@ -26,8 +26,10 @@ Franka Panda 机械臂控制系统，基于 IsaacLab 实现点位控制和轨迹
 ### 1. 点位控制 (Point Control)
 控制机械臂末端执行器移动到指定的3D空间位置，支持：
 - 设置多个目标点位
+- 默认提供6个不规则3D点位，X/Y/Z均变化
 - 末端执行器保持预设姿态
 - 到达目标后自动切换下一个点
+- 使用红色球体可视化目标点和当前目标
 
 ### 2. 轨迹控制 (Trajectory Control)
 控制机械臂末端执行器沿预设轨迹运动，支持：
@@ -35,6 +37,7 @@ Franka Panda 机械臂控制系统，基于 IsaacLab 实现点位控制和轨迹
 - **椭圆轨迹** (Ellipse)
 - 可配置轨迹中心点、幅值、周期
 - 末端执行器保持预设状态
+- 使用红色球体可视化整条目标轨迹和当前目标
 
 ## 项目结构
 
@@ -54,6 +57,7 @@ robotic_arm/
 │                   └── rewards.py          # 奖励与监控函数
 └── scripts/
     ├── franka_point_control.py    # 点位控制脚本
+    ├── marker_utils.py            # 红色球体可视化工具
     └── franka_trajectory.py       # 轨迹控制脚本
 ```
 
@@ -63,7 +67,6 @@ robotic_arm/
 
 2. 安装本扩展：
 ```bash
-cd robotic_arm
 pip install -e source/robotic_arm
 ```
 
@@ -73,12 +76,16 @@ pip install -e source/robotic_arm
 
 运行点位控制：
 ```bash
-python scripts/franka_point_control.py --num_envs 32 --dwell_time 2.0
+python scripts/franka_point_control.py
 ```
 
 参数说明：
 - `--num_envs`: 并行环境数量
 - `--dwell_time`: 每个目标点停留时间(秒)
+- `--no_visual_markers`: 关闭红色球体可视化
+- `--marker_radius`: 红色球体半径，默认 `0.025`
+- `--visualize_all_envs`: 在所有并行环境中显示目标点，默认只显示第0个环境
+
 
 ### 轨迹控制
 
@@ -97,6 +104,10 @@ python scripts/franka_trajectory.py --trajectory_type ellipse
 - `--trajectory_duration`: 完成一次轨迹的时间(秒)，默认3.0
 - `--trajectory_center`: 轨迹中心点 (X Y Z)，默认 `[0.4, 0.0, 0.35]`
 - `--trajectory_amplitude`: 轨迹幅值 (X Y Z)，默认 `[0.12, 0.18, 0.0]`
+- `--no_visual_markers`: 关闭红色球体可视化
+- `--marker_radius`: 红色球体半径，默认 `0.025`
+- `--trajectory_marker_count`: 用于绘制轨迹的红色球体数量，默认 `120`
+- `--visualize_all_envs`: 在所有并行环境中显示轨迹点，默认只显示第0个环境
 
 ### 自定义轨迹参数
 
@@ -117,6 +128,7 @@ python scripts/franka_trajectory.py \
 核心组件：
 - 使用 IsaacLab 内置的微分逆运动学控制器 (Differential IK) 处理末端位姿到关节位置的转换
 - 使用 IsaacLab 官方提供的 Franka Panda 机器人配置 (`FRANKA_PANDA_HIGH_PD_CFG`)
+- 使用 IsaacLab `VisualizationMarkers` 创建红色球体，仅用于视口可视化，不参与碰撞和动力学
 
 ### 控制架构
 
@@ -147,5 +159,4 @@ python scripts/franka_trajectory.py \
   x = center_x + amplitude_x * cos(t)
   y = center_y + amplitude_y * sin(t)
   ```
-
 

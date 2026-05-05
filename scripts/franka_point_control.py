@@ -24,8 +24,11 @@ from isaaclab.app import AppLauncher
 
 parser = argparse.ArgumentParser(description="Franka Panda 机械臂位姿控制")
 parser.add_argument("--disable_fabric", action="store_true", default=False)
-parser.add_argument("--num_envs", type=int, default=32)
+parser.add_argument("--num_envs", type=int, default=1)
 parser.add_argument("--dwell_time", type=float, default=2.0)
+parser.add_argument("--no_visual_markers", action="store_true", help="关闭红色目标点可视化")
+parser.add_argument("--marker_radius", type=float, default=0.025, help="红色目标点球体半径(米)")
+parser.add_argument("--visualize_all_envs", action="store_true", help="在所有并行环境中显示目标点")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -38,6 +41,7 @@ import numpy as np
 
 import robotic_arm.tasks  # noqa: F401
 from robotic_arm.tasks.manager_based.robotic_arm import FrankaPoseEnvCfg
+from marker_utils import env_local_positions_to_world, make_red_sphere_markers
 
 # =============================================================================
 # 工具函数：欧拉角转四元数
@@ -119,13 +123,23 @@ def poses_to_quaternion(poses_euler):
 # ]
 
 # 测试沿Z轴运动 (X=0.4, Y=0.0 固定)
+# DEFAULT_TARGET_POSES_EULER = [
+#     [0.4, 0.0, 0.2,   3.14, 0, 0],    # 点1: Z=0.2
+#     [0.4, 0.0, 0.3,   3.14, 0, 0],    # 点2: Z=0.3
+#     [0.4, 0.0, 0.4,   3.14, 0, 0],    # 点3: Z=0.4
+#     [0.4, 0.0, 0.5,   3.14, 0, 0],    # 点4: Z=0.5
+#     [0.4, 0.0, 0.4,   3.14, 0, 0],    # 点5: Z=0.4
+#     [0.4, 0.0, 0.2,   3.14, 0, 0],    # 点6: Z=0.2 (回到原点)
+# ]
+
+# 不规则3D点位测试 (X/Y/Z均变化)
 DEFAULT_TARGET_POSES_EULER = [
-    [0.4, 0.0, 0.2,   3.14, 0, 0],    # 点1: Z=0.2
-    [0.4, 0.0, 0.3,   3.14, 0, 0],    # 点2: Z=0.3
-    [0.4, 0.0, 0.4,   3.14, 0, 0],    # 点3: Z=0.4
-    [0.4, 0.0, 0.5,   3.14, 0, 0],    # 点4: Z=0.5
-    [0.4, 0.0, 0.4,   3.14, 0, 0],    # 点5: Z=0.4
-    [0.4, 0.0, 0.2,   3.14, 0, 0],    # 点6: Z=0.2 (回到原点)
+    [0.32, -0.18, 0.24,  3.14, 0, 0],    # 点1: 左前低位
+    [0.56, 0.12, 0.36,   3.14, 0, 0],    # 点2: 右后中位
+    [0.44, -0.26, 0.46,  3.14, 0, 0],    # 点3: 左侧高位
+    [0.68, 0.22, 0.30,   3.14, 0, 0],    # 点4: 远端右侧
+    [0.38, 0.28, 0.42,   3.14, 0, 0],    # 点5: 近端右侧高位
+    [0.60, -0.10, 0.22,  3.14, 0, 0],    # 点6: 远端左侧低位
 ]
 
 # 转换为四元数格式
@@ -147,6 +161,39 @@ def main():
     print(f"[INFO] 目标点数: {len(DEFAULT_TARGET_POSES)}, 停留时间: {args_cli.dwell_time}s")
 
     env.reset()
+
+    target_markers = None
+    current_target_marker = None
+    if not args_cli.no_visual_markers:
+        target_positions = torch.tensor(
+            [pose[:3] for pose in DEFAULT_TARGET_POSES],
+            dtype=torch.float32,
+            device=env.unwrapped.device,
+        )
+        target_markers = make_red_sphere_markers("/Visuals/FrankaPointTargets", args_cli.marker_radius)
+        target_markers.visualize(
+            translations=env_local_positions_to_world(
+                target_positions,
+                env,
+                visualize_all_envs=args_cli.visualize_all_envs,
+            )
+        )
+
+        current_target_marker = make_red_sphere_markers(
+            "/Visuals/FrankaCurrentPointTarget",
+            args_cli.marker_radius * 1.5,
+        )
+        current_target_marker.visualize(
+            translations=env_local_positions_to_world(
+                target_positions[0],
+                env,
+                visualize_all_envs=args_cli.visualize_all_envs,
+            )
+        )
+        print(
+            f"[INFO] 红色目标点可视化已启用: radius={args_cli.marker_radius:.3f}, "
+            f"all_envs={args_cli.visualize_all_envs}"
+        )
 
     current_idx = 0
     dwell_timer = 0.0
@@ -175,6 +222,14 @@ def main():
                 current_idx = (current_idx + 1) % len(DEFAULT_TARGET_POSES)
                 pose = DEFAULT_TARGET_POSES[current_idx]
                 euler = DEFAULT_TARGET_POSES_EULER[current_idx]
+                if current_target_marker is not None:
+                    current_target_marker.visualize(
+                        translations=env_local_positions_to_world(
+                            torch.tensor(pose[:3], dtype=torch.float32, device=env.unwrapped.device),
+                            env,
+                            visualize_all_envs=args_cli.visualize_all_envs,
+                        )
+                    )
                 print(f"[INFO] 切换到点 {current_idx + 1}: pos=({pose[0]:.2f}, {pose[1]:.2f}, {pose[2]:.2f}), rpy=({euler[3]:.2f}, {euler[4]:.2f}, {euler[5]:.2f}) rad")
 
         if step_count % 500 == 0:

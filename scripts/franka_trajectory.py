@@ -29,6 +29,10 @@ parser.add_argument("--trajectory_type", type=str, default="figure8", choices=["
 parser.add_argument("--trajectory_duration", type=float, default=3.0, help="完成一次轨迹的时间(秒)")
 parser.add_argument("--trajectory_center", type=float, nargs=3, default=[0.4, 0.0, 0.35], help="轨迹中心点 (X Y Z)")
 parser.add_argument("--trajectory_amplitude", type=float, nargs=3, default=[0.12, 0.18, 0.0], help="轨迹幅值 (X Y Z)，Z=0表示在水平面上")
+parser.add_argument("--no_visual_markers", action="store_true", help="关闭红色轨迹可视化")
+parser.add_argument("--marker_radius", type=float, default=0.025, help="红色轨迹点球体半径(米)")
+parser.add_argument("--trajectory_marker_count", type=int, default=120, help="用于绘制轨迹的红色球体数量")
+parser.add_argument("--visualize_all_envs", action="store_true", help="在所有并行环境中显示轨迹点")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -41,6 +45,7 @@ import numpy as np
 
 import robotic_arm.tasks  # noqa: F401
 from robotic_arm.tasks.manager_based.robotic_arm import FrankaPoseEnvCfg
+from marker_utils import env_local_positions_to_world, make_red_sphere_markers
 
 # =============================================================================
 # 工具函数：欧拉角转四元数
@@ -146,6 +151,42 @@ def main():
         duration=args_cli.trajectory_duration,
     )
 
+    trajectory_markers = None
+    current_target_marker = None
+    if not args_cli.no_visual_markers:
+        marker_count = max(1, args_cli.trajectory_marker_count)
+        marker_indices = np.linspace(0, trajectory.num_points, marker_count, endpoint=False, dtype=np.int64)
+        marker_positions = torch.tensor(
+            trajectory.positions[marker_indices],
+            dtype=torch.float32,
+            device=env.unwrapped.device,
+        )
+
+        trajectory_markers = make_red_sphere_markers("/Visuals/FrankaTrajectoryTargets", args_cli.marker_radius)
+        trajectory_markers.visualize(
+            translations=env_local_positions_to_world(
+                marker_positions,
+                env,
+                visualize_all_envs=args_cli.visualize_all_envs,
+            )
+        )
+
+        current_target_marker = make_red_sphere_markers(
+            "/Visuals/FrankaCurrentTrajectoryTarget",
+            args_cli.marker_radius * 1.5,
+        )
+        current_target_marker.visualize(
+            translations=env_local_positions_to_world(
+                marker_positions[0],
+                env,
+                visualize_all_envs=args_cli.visualize_all_envs,
+            )
+        )
+        print(
+            f"[INFO] 红色轨迹可视化已启用: markers={marker_count}, "
+            f"radius={args_cli.marker_radius:.3f}, all_envs={args_cli.visualize_all_envs}"
+        )
+
     # 末端姿态: Roll=3.14 (绕X轴180度)，使末端朝下
     roll, pitch, yaw = 3.14, 0.0, 0.0
 
@@ -175,6 +216,14 @@ def main():
             env.step(action)
             step_count += 1
             elapsed_time += control_dt
+            if current_target_marker is not None:
+                current_target_marker.visualize(
+                    translations=env_local_positions_to_world(
+                        target_3d,
+                        env,
+                        visualize_all_envs=args_cli.visualize_all_envs,
+                    )
+                )
 
         # 每圈完成时打印进度
         if step_count % 500 == 0:
